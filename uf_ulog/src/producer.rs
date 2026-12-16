@@ -1,6 +1,8 @@
 use core::marker::PhantomData;
 
-use crate::{EncodeError, LogLevel, ParameterValue, Record, TopicOf, ULogData, ULogRegistry};
+use crate::{
+    EncodeError, LogLevel, ParameterValue, Record, RecordMeta, TopicOf, ULogData, ULogRegistry,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BuildError {
@@ -32,13 +34,13 @@ where
     }
 
     pub fn log(&self, level: LogLevel, ts: u64, msg: &str) -> Record<RECORD_CAP> {
-        let text = make_text::<RECORD_CAP>(msg);
-        Record::new_log(level, None, ts, &text)
+        let text = truncate_utf8(msg, RECORD_CAP);
+        Record::new_log(level, None, ts, text.as_bytes())
     }
 
     pub fn log_tagged(&self, level: LogLevel, tag: u16, ts: u64, msg: &str) -> Record<RECORD_CAP> {
-        let text = make_text::<RECORD_CAP>(msg);
-        Record::new_log(level, Some(tag), ts, &text)
+        let text = truncate_utf8(msg, RECORD_CAP);
+        Record::new_log(level, Some(tag), ts, text.as_bytes())
     }
 
     pub fn parameter_i32(&self, name: &str, value: i32) -> Result<Record<RECORD_CAP>, BuildError> {
@@ -73,17 +75,29 @@ where
             return Err(BuildError::InvalidMultiId);
         }
 
-        let mut encoded = [0; RECORD_CAP];
-        let encoded_len = value.encode(&mut encoded).map_err(BuildError::Encode)?;
-        if encoded_len != T::WIRE_SIZE {
-            return Err(BuildError::InvalidWireSize);
-        }
-        if encoded_len > RECORD_CAP {
+        if T::WIRE_SIZE > RECORD_CAP {
             return Err(BuildError::RecordTooLarge);
         }
 
-        Record::new_data(topic_index, instance, &encoded[..encoded_len])
-            .ok_or(BuildError::RecordTooLarge)
+        let mut bytes = heapless::Vec::<u8, RECORD_CAP>::new();
+        bytes
+            .resize_default(T::WIRE_SIZE)
+            .map_err(|_| BuildError::RecordTooLarge)?;
+
+        let encoded_len = value
+            .encode(bytes.as_mut_slice())
+            .map_err(BuildError::Encode)?;
+        if encoded_len != T::WIRE_SIZE {
+            return Err(BuildError::InvalidWireSize);
+        }
+
+        Ok(Record::from_parts(
+            RecordMeta::Data {
+                topic_index,
+                instance,
+            },
+            bytes,
+        ))
     }
 
     fn parameter(
@@ -92,16 +106,16 @@ where
         name: &str,
         value: ParameterValue,
     ) -> Result<Record<RECORD_CAP>, BuildError> {
-        let mut key = heapless::String::<RECORD_CAP>::new();
-        if key.push_str(ty).is_err()
-            || key.push(' ').is_err()
-            || key.push_str(name).is_err()
-            || key.len() > usize::from(u8::MAX)
+        let mut bytes = heapless::Vec::<u8, RECORD_CAP>::new();
+        if bytes.extend_from_slice(ty.as_bytes()).is_err()
+            || bytes.push(b' ').is_err()
+            || bytes.extend_from_slice(name.as_bytes()).is_err()
+            || bytes.len() > usize::from(u8::MAX)
         {
             return Err(BuildError::ParameterNameTooLong);
         }
 
-        Record::new_parameter(key.as_bytes(), value).ok_or(BuildError::RecordTooLarge)
+        Ok(Record::from_parts(RecordMeta::Parameter { value }, bytes))
     }
 }
 
@@ -115,12 +129,15 @@ where
     }
 }
 
-fn make_text<const RECORD_CAP: usize>(msg: &str) -> heapless::Vec<u8, RECORD_CAP> {
-    debug_assert!(msg.is_ascii(), "ulog string records must be ASCII");
-    let mut text = heapless::Vec::new();
-    let end = core::cmp::min(msg.len(), RECORD_CAP);
-    let _ = text.extend_from_slice(&msg.as_bytes()[..end]);
-    text
+fn truncate_utf8(msg: &str, max_len: usize) -> &str {
+    if msg.len() <= max_len {
+        return msg;
+    }
+    let mut end = max_len;
+    while end > 0 && !msg.is_char_boundary(end) {
+        end -= 1;
+    }
+    &msg[..end]
 }
 
 #[cfg(test)]
@@ -263,5 +280,47 @@ mod tests {
         let status = producer.data_instance(&sample, 4);
 
         assert_eq!(status, Err(BuildError::InvalidMultiId));
+    }
+
+    #[test]
+    fn log_truncates_utf8_on_char_boundary() {
+        let producer = ULogProducer::<TestMessages, 3, MI>::new();
+        // 'a' (1B) + U+20AC (3B) = 4B; cap 3 must truncate to "a" (1B), not split U+20AC
+        let rec = producer.log(LogLevel::Info, 1, "a\u{20AC}b");
+        assert_eq!(rec.bytes(), b"a");
+        assert_eq!(core::str::from_utf8(rec.bytes()), Ok("a"));
+
+        let exact = ULogProducer::<TestMessages, 4, MI>::new();
+        let rec = exact.log_tagged(LogLevel::Info, 7, 2, "a\u{20AC}b");
+        assert_eq!(core::str::from_utf8(rec.bytes()), Ok("a\u{20AC}"));
+
+        // U+20000 is a 4-byte UTF-8 scalar; cap 2 must truncate to empty
+        let tiny = ULogProducer::<TestMessages, 2, MI>::new();
+        let rec = tiny.log(LogLevel::Info, 3, "\u{20000}");
+        assert_eq!(rec.bytes(), b"");
+    }
+
+    #[test]
+    fn data_encodes_payload_bytes_in_place() {
+        let producer = ULogProducer::<TestMessages, CAP, MI>::new();
+        let rec = producer.data(&SampleData).unwrap();
+        assert_eq!(rec.bytes(), &100u64.to_le_bytes());
+    }
+
+    #[test]
+    fn data_rejects_wire_size_exceeding_record_cap() {
+        let producer = ULogProducer::<TestMessages, 4, MI>::new();
+        let status = producer.data(&SampleData);
+        assert_eq!(status, Err(BuildError::RecordTooLarge));
+    }
+
+    #[test]
+    fn parameter_formats_type_and_name_directly() {
+        let producer = ULogProducer::<TestMessages, CAP, MI>::new();
+        let i_rec = producer.parameter_i32("GAIN", 7).unwrap();
+        assert_eq!(i_rec.bytes(), b"int32_t GAIN");
+
+        let f_rec = producer.parameter_f32("RATE", 1.5).unwrap();
+        assert_eq!(f_rec.bytes(), b"float RATE");
     }
 }

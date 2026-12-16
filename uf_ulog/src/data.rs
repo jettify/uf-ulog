@@ -61,6 +61,10 @@ pub struct Record<const RECORD_CAP: usize> {
 }
 
 impl<const RECORD_CAP: usize> Record<RECORD_CAP> {
+    pub(crate) fn from_parts(meta: RecordMeta, bytes: heapless::Vec<u8, RECORD_CAP>) -> Self {
+        Self { meta, bytes }
+    }
+
     pub fn new_log(level: LogLevel, tag: Option<u16>, ts: u64, text: &[u8]) -> Self {
         let mut bytes = heapless::Vec::new();
         let end = core::cmp::min(text.len(), RECORD_CAP);
