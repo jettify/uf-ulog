@@ -1,3 +1,4 @@
+#![cfg_attr(not(test), no_std)]
 #![allow(
     clippy::needless_doctest_main,
     reason = "This is readme example, not doctest"
@@ -15,13 +16,10 @@ mod producer;
 mod registry;
 mod wire;
 
-pub use data::{
-    EncodeError, LogLevel, LoggedString, ParameterValue, Record, RecordKind, RecordMeta,
-    Subscription, TrySendError, ULogData,
-};
+pub use data::{EncodeError, LogLevel, ParameterValue, Record, RecordKind, RecordMeta, ULogData};
 pub use exporter::{FormatsPending, StreamingReady, ULogCoreExporter};
 #[cfg(feature = "async")]
 pub use exporter_async::ULogAsyncCoreExporter;
 pub use producer::{BuildError, ULogProducer};
 pub use registry::{MessageMeta, Registry, Topic, TopicOf, ULogRegistry};
-pub use wire::{ExportError, ExportStep};
+pub use wire::ExportError;

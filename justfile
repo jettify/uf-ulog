@@ -68,10 +68,17 @@ test args='':
 cov:
   cargo llvm-cov --open
 
+# Check no_std compilation on a bare-metal embedded target
+[group('lint')]
+check-no-std:
+  cargo check -p uf_ulog --target thumbv7em-none-eabihf --no-default-features
+  cargo check -p uf_ulog --target thumbv7em-none-eabihf --all-features
+
 # Run same testing commands as on CI server
 [group('test')]
 ci:
   cargo clippy --all -- -D warnings
+  just check-no-std
   cargo build
   cargo test --all-features
   cargo llvm-cov --all-features --workspace --lcov --output-path lcov.info

@@ -82,13 +82,8 @@ where
             return Err(BuildError::RecordTooLarge);
         }
 
-        Record::new_data(
-            topic_index,
-            instance,
-            value.timestamp(),
-            &encoded[..encoded_len],
-        )
-        .ok_or(BuildError::RecordTooLarge)
+        Record::new_data(topic_index, instance, &encoded[..encoded_len])
+            .ok_or(BuildError::RecordTooLarge)
     }
 
     fn parameter(

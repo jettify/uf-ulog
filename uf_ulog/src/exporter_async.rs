@@ -108,7 +108,6 @@ where
             RecordMeta::Data {
                 topic_index,
                 instance,
-                ts: _,
             } => {
                 let topic_index_usize = usize::from(topic_index);
                 if usize::from(instance) >= MAX_MULTI_IDS {
@@ -181,7 +180,7 @@ where
     ) -> Result<(), ExportError<<W as embedded_io_async::ErrorType>::Error>> {
         let _ =
             wire::format_payload_len::<<W as embedded_io_async::ErrorType>::Error>(name, format)?;
-        let separator = [b':'];
+        let separator = *b":";
         let parts = [name.as_bytes(), &separator, format.as_bytes()];
         self.write_message_parts(MessageType::Format, &parts).await
     }
@@ -387,7 +386,7 @@ mod tests {
     #[futures_test::test]
     async fn core_start_then_accept() {
         let sink = VecSink::default();
-        let rec = Record::new_data(0, 1, 0, &[1, 2, 3, 4, 5, 6, 7, 8]).unwrap();
+        let rec = Record::new_data(0, 1, &[1, 2, 3, 4, 5, 6, 7, 8]).unwrap();
 
         let mut core =
             ULogAsyncCoreExporter::<_, TestMessages, FormatsPending, CAP, MI, 64>::new(sink)
@@ -401,7 +400,7 @@ mod tests {
     #[futures_test::test]
     async fn startup_and_data_subscription() {
         let sink = VecSink::default();
-        let rec = Record::new_data(0, 1, 0, &[1, 2, 3, 4, 5, 6, 7, 8]).unwrap();
+        let rec = Record::new_data(0, 1, &[1, 2, 3, 4, 5, 6, 7, 8]).unwrap();
         let mut exporter =
             ULogAsyncCoreExporter::<_, TestMessages, FormatsPending, CAP, MI, 64>::new(sink)
                 .start(100)
@@ -425,7 +424,7 @@ mod tests {
     #[futures_test::test]
     async fn dropped_streams_is_counted_when_streams_clamp() {
         let sink = VecSink::default();
-        let rec = Record::new_data(0, 0, 0, &[1, 2, 3, 4, 5, 6, 7, 8]).unwrap();
+        let rec = Record::new_data(0, 0, &[1, 2, 3, 4, 5, 6, 7, 8]).unwrap();
         let mut exporter =
             ULogAsyncCoreExporter::<_, TestMessages, FormatsPending, CAP, MI, 0>::new(sink)
                 .start(1_772_079_727_637)
@@ -450,7 +449,7 @@ mod tests {
     #[futures_test::test]
     async fn data_wire_size_mismatch_rejected() {
         let sink = VecSink::default();
-        let rec = Record::new_data(0, 1, 0, &[1, 2, 3, 4]).unwrap();
+        let rec = Record::new_data(0, 1, &[1, 2, 3, 4]).unwrap();
         let mut exporter =
             ULogAsyncCoreExporter::<_, MismatchMessages, FormatsPending, CAP, MI, 64>::new(sink)
                 .start(1_772_079_727_637)
@@ -466,7 +465,7 @@ mod tests {
     #[futures_test::test]
     async fn default_max_multi_ids_accepts_instance_three() {
         let sink = VecSink::default();
-        let rec = Record::new_data(0, 3, 0, &[1, 2, 3, 4, 5, 6, 7, 8]).unwrap();
+        let rec = Record::new_data(0, 3, &[1, 2, 3, 4, 5, 6, 7, 8]).unwrap();
         let mut exporter = ULogAsyncCoreExporter::<_, TestMessages, FormatsPending, CAP>::new(sink)
             .start(1_772_079_727_637)
             .await
@@ -481,7 +480,7 @@ mod tests {
             .start(1_772_079_727_637)
             .await
             .unwrap();
-        let rec = Record::new_data(0, 4, 0, &[1, 2, 3, 4, 5, 6, 7, 8]).unwrap();
+        let rec = Record::new_data(0, 4, &[1, 2, 3, 4, 5, 6, 7, 8]).unwrap();
 
         assert_eq!(exporter.accept(rec).await, Err(ExportError::InvalidMultiId));
     }

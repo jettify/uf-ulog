@@ -109,7 +109,6 @@ where
             RecordMeta::Data {
                 topic_index,
                 instance,
-                ..
             } => {
                 let topic_index_usize = usize::from(topic_index);
                 if usize::from(instance) >= MAX_MULTI_IDS {
@@ -175,7 +174,7 @@ where
         format: &str,
     ) -> Result<(), ExportError<<W as embedded_io::ErrorType>::Error>> {
         let _ = wire::format_payload_len::<<W as embedded_io::ErrorType>::Error>(name, format)?;
-        let separator = [b':'];
+        let separator = *b":";
         let parts = [name.as_bytes(), &separator, format.as_bytes()];
         self.write_message_parts(MessageType::Format, &parts)
     }
@@ -359,7 +358,7 @@ mod tests {
     #[test]
     fn core_start_then_accept() {
         let sink = VecSink::default();
-        let rec = Record::new_data(0, 1, 0, &[1, 2, 3, 4, 5, 6, 7, 8]).unwrap();
+        let rec = Record::new_data(0, 1, &[1, 2, 3, 4, 5, 6, 7, 8]).unwrap();
 
         let mut core = ULogCoreExporter::<_, TestMessages, FormatsPending, CAP, MI, 64>::new(sink)
             .start(100)
@@ -371,7 +370,7 @@ mod tests {
     #[test]
     fn startup_and_data_subscription() {
         let sink = VecSink::default();
-        let rec = Record::new_data(0, 1, 0, &[1, 2, 3, 4, 5, 6, 7, 8]).unwrap();
+        let rec = Record::new_data(0, 1, &[1, 2, 3, 4, 5, 6, 7, 8]).unwrap();
         let mut exporter =
             ULogCoreExporter::<_, TestMessages, FormatsPending, CAP, MI, 64>::new(sink)
                 .start(100)
@@ -393,7 +392,7 @@ mod tests {
     #[test]
     fn dropped_streams_is_counted_when_streams_clamp() {
         let sink = VecSink::default();
-        let rec = Record::new_data(0, 0, 0, &[1, 2, 3, 4, 5, 6, 7, 8]).unwrap();
+        let rec = Record::new_data(0, 0, &[1, 2, 3, 4, 5, 6, 7, 8]).unwrap();
         let mut exporter =
             ULogCoreExporter::<_, TestMessages, FormatsPending, CAP, MI, 0>::new(sink)
                 .start(1_772_079_727_637)
@@ -426,7 +425,7 @@ mod tests {
     #[test]
     fn data_wire_size_mismatch_rejected() {
         let sink = VecSink::default();
-        let rec = Record::new_data(0, 1, 0, &[1, 2, 3, 4]).unwrap();
+        let rec = Record::new_data(0, 1, &[1, 2, 3, 4]).unwrap();
         let mut exporter =
             ULogCoreExporter::<_, MismatchMessages, FormatsPending, CAP, MI, 64>::new(sink)
                 .start(1_772_079_727_637)
@@ -438,7 +437,7 @@ mod tests {
     #[test]
     fn default_max_multi_ids_accepts_instance_three() {
         let sink = VecSink::default();
-        let rec = Record::new_data(0, 3, 0, &[1, 2, 3, 4, 5, 6, 7, 8]).unwrap();
+        let rec = Record::new_data(0, 3, &[1, 2, 3, 4, 5, 6, 7, 8]).unwrap();
         let mut exporter = ULogCoreExporter::<_, TestMessages, FormatsPending, CAP>::new(sink)
             .start(1_772_079_727_637)
             .unwrap();
@@ -451,7 +450,7 @@ mod tests {
         let mut exporter = ULogCoreExporter::<_, TestMessages, FormatsPending, CAP>::new(sink)
             .start(1_772_079_727_637)
             .unwrap();
-        let rec = Record::new_data(0, 4, 0, &[1, 2, 3, 4, 5, 6, 7, 8]).unwrap();
+        let rec = Record::new_data(0, 4, &[1, 2, 3, 4, 5, 6, 7, 8]).unwrap();
 
         assert_eq!(exporter.accept(rec), Err(ExportError::InvalidMultiId));
     }

@@ -1,11 +1,3 @@
-#[derive(Debug)]
-pub struct LoggedString {
-    pub level: LogLevel,
-    pub tag: Option<u16>,
-    pub timestamp: u64,
-    pub msg: &'static str,
-}
-
 #[derive(Debug, PartialEq, Copy, Clone)]
 #[repr(u8)]
 pub enum LogLevel {
@@ -17,13 +9,6 @@ pub enum LogLevel {
     Notice = b'5',
     Info = b'6',
     Debug = b'7',
-}
-
-#[derive(Debug, Clone)]
-pub struct Subscription {
-    pub multi_id: u8,
-    pub msg_id: u16,
-    pub msg_name: &'static str,
 }
 
 pub trait ULogData {
@@ -38,17 +23,6 @@ pub trait ULogData {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EncodeError {
     BufferOverflow,
-    FrameTooLarge,
-    InvalidArgument,
-    QueueFull,
-    TopicRegistryFull,
-    TopicConflict,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TrySendError {
-    Full,
-    Closed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -74,7 +48,6 @@ pub enum RecordMeta {
     Data {
         topic_index: u16,
         instance: u8,
-        ts: u64,
     },
     Parameter {
         value: ParameterValue,
@@ -98,13 +71,12 @@ impl<const RECORD_CAP: usize> Record<RECORD_CAP> {
         }
     }
 
-    pub fn new_data(topic_index: u16, instance: u8, ts: u64, payload: &[u8]) -> Option<Self> {
+    pub fn new_data(topic_index: u16, instance: u8, payload: &[u8]) -> Option<Self> {
         let bytes = heapless::Vec::from_slice(payload).ok()?;
         Some(Self {
             meta: RecordMeta::Data {
                 topic_index,
                 instance,
-                ts,
             },
             bytes,
         })
